@@ -1,41 +1,52 @@
-export async function onRequestGet({ request, waitUntil }) {
-    let res = await caches.default.match(request.url);
+import { serveCachedJson } from '../lib/cached-json.js';
 
-    if (res) {
-        res = await res.json();
-        res.activities = [];
-        waitUntil(updateCache(request.url));
-    } else {
-        res = await fetchData();
-        waitUntil(updateCache(request.url, res));
-    }
+const LANYARD_USER_URL = 'https://api.lanyard.rest/v1/users/871407667501994015';
 
-    return new Response(JSON.stringify(res), {
-        headers: {
-            'content-type': 'application/json',
-            'cache-control': 'no-cache, no-store, must-revalidate, max-age=0'
-        }
+export function onRequestGet({ request, waitUntil }) {
+    return serveCachedJson({
+        request,
+        waitUntil,
+        cachePath: '/fetchlanyard',
+        freshTtlMs: 30 * 1000,
+        maxServeTtlMs: 120 * 1000,
+        cacheRetentionSec: 3600,
+        clientMaxAgeSec: 15,
+        fetcher: fetchData,
+        validate: isValidLanyardPayload,
+        errorMessage: 'Lanyard presence temporarily unavailable'
     });
 }
 
-async function fetchData() {
-    const { data } = await fetch('https://api.lanyard.rest/v1/users/871407667501994015').then(r => r.json());
-
-    return {
-        discord_user: data.discord_user,
-        discord_status: data.discord_status,
-        activities: data.activities
-    }
+function isValidLanyardPayload(data) {
+    return Boolean(
+        data
+        && typeof data === 'object'
+        && data.discord_user
+        && typeof data.discord_status === 'string'
+        && Array.isArray(data.activities)
+    );
 }
 
-async function updateCache(url, data = null) {
-    if (!data) {
-        data = await fetchData();
-    }
-    await caches.default.put(url, new Response(JSON.stringify(data), {
+async function fetchData() {
+    const response = await fetch(LANYARD_USER_URL, {
         headers: {
-            'content-type': 'application/json',
-            'cache-control': 'public, max-age=3600'
-        }
-    }));
+            'accept': 'application/json'
+        },
+        signal: AbortSignal.timeout(5000)
+    });
+
+    if (!response.ok) {
+        throw new Error(`Lanyard API HTTP ${response.status}`);
+    }
+
+    const payload = await response.json();
+    if (!payload || payload.success !== true || !payload.data?.discord_user) {
+        throw new Error('Unexpected Lanyard API response');
+    }
+
+    return {
+        discord_user: payload.data.discord_user,
+        discord_status: typeof payload.data.discord_status === 'string' ? payload.data.discord_status : 'offline',
+        activities: Array.isArray(payload.data.activities) ? payload.data.activities : []
+    };
 }

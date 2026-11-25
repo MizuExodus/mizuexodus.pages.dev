@@ -1,88 +1,109 @@
-export async function onRequestGet({ env, request, waitUntil }) {
-    let res = await caches.default.match(request.url);
+import { serveCachedJson } from '../lib/cached-json.js';
 
-    if (res) {
-        res = await res.json();
-        waitUntil(updateCache(request.url, env));
-    } else {
-        res = await fetchData(env);
-        waitUntil(updateCache(request.url, env, res));
-    }
+const GITHUB_GRAPHQL_QUERY = `{
+    a: repository(owner: "MizuExodus", name: "mizuexodus.pages.dev") { stargazers { totalCount } forks { totalCount } }
 
-    return new Response(JSON.stringify(res), {
-        headers: {
-            'content-type': 'application/json',
-            'cache-control': 'no-cache, no-store, must-revalidate, max-age=0'
+    z: user(login: "MizuExodus") {
+        repositories(first: 100, ownerAffiliations: OWNER) {
+            nodes {
+                stargazerCount
+                forkCount
+            }
         }
+        contributionsCollection {
+            totalCommitContributions
+        }
+        pullRequests(first: 1) {
+            totalCount
+        }
+        issues(first: 1) {
+            totalCount
+        }
+        repositoriesContributedTo(first: 1, contributionTypes: [COMMIT, ISSUE, PULL_REQUEST, REPOSITORY]) {
+            totalCount
+        }
+    }
+}`;
+
+export function onRequestGet({ env, request, waitUntil }) {
+    return serveCachedJson({
+        request,
+        waitUntil,
+        cachePath: '/fetchgithub',
+        freshTtlMs: 600 * 1000,
+        maxServeTtlMs: 3600 * 1000,
+        cacheRetentionSec: 86400,
+        clientMaxAgeSec: 300,
+        canRefresh: Boolean(env?.GITHUB_TOKEN),
+        fetcher: () => fetchData(env),
+        validate: isValidGithubPayload,
+        errorMessage: 'GitHub stats temporarily unavailable'
     });
 }
 
+function isValidGithubPayload(data) {
+    return Array.isArray(data)
+        && data.length >= 2
+        && Array.isArray(data[0])
+        && data[0].length === 2
+        && Array.isArray(data[1])
+        && data[1].length === 6;
+}
+
 async function fetchData(env) {
-    const query = `{
-        a: repository(owner: "MizuExodus", name: "mizuexodus.pages.dev") { stargazers { totalCount } forks { totalCount } }
+    if (!env?.GITHUB_TOKEN) {
+        const err = new Error('Missing GITHUB_TOKEN');
+        err.status = 503;
+        err.publicMessage = 'GitHub integration is not configured';
+        throw err;
+    }
 
-        z: user(login: "MizuExodus") {
-            repositories(first: 100, ownerAffiliations: OWNER) {
-                nodes {
-                    stargazerCount
-                    forkCount
-                }
-            }
-            contributionsCollection {
-                totalCommitContributions
-            }
-            pullRequests(first: 1) {
-                totalCount
-            }
-            issues(first: 1) {
-                totalCount
-            }
-            repositoriesContributedTo(first: 1, contributionTypes: [COMMIT, ISSUE, PULL_REQUEST, REPOSITORY]) {
-                totalCount
-            }
-        }
-    }`;
-
-    const { data } = await fetch('https://api.github.com/graphql', {
+    const response = await fetch('https://api.github.com/graphql', {
         method: 'POST',
         headers: {
             'accept': 'application/json',
+            'content-type': 'application/json',
             'authorization': `bearer ${env.GITHUB_TOKEN}`,
-            'user-agent': 'Pantherasami'
+            'user-agent': 'mizuexodus-pages'
         },
-        body: JSON.stringify({ query })
-    }).then(r => r.json());
+        body: JSON.stringify({ query: GITHUB_GRAPHQL_QUERY }),
+        signal: AbortSignal.timeout(8000)
+    });
 
-    const repos = Object.values(data);
-    const stats = repos.pop();
+    if (!response.ok) {
+        throw new Error(`GitHub API HTTP ${response.status}`);
+    }
+
+    const payload = await response.json();
+    if (!payload || (Array.isArray(payload.errors) && payload.errors.length > 0) || !payload.data) {
+        throw new Error('GitHub GraphQL error');
+    }
+
+    const repo = payload.data.a;
+    const user = payload.data.z;
+    if (
+        typeof repo?.stargazers?.totalCount !== 'number'
+        || typeof repo?.forks?.totalCount !== 'number'
+        || !Array.isArray(user?.repositories?.nodes)
+        || typeof user?.contributionsCollection?.totalCommitContributions !== 'number'
+        || typeof user?.pullRequests?.totalCount !== 'number'
+        || typeof user?.issues?.totalCount !== 'number'
+        || typeof user?.repositoriesContributedTo?.totalCount !== 'number'
+    ) {
+        throw new Error('Unexpected GitHub GraphQL response shape');
+    }
 
     const statsArr = [
-        stats.repositories.nodes.reduce((a, b) => a + b.stargazerCount, 0),
-        stats.repositories.nodes.reduce((a, b) => a + b.forkCount, 0),
-        stats.contributionsCollection.totalCommitContributions,
-        stats.pullRequests.totalCount,
-        stats.issues.totalCount,
-        stats.repositoriesContributedTo.totalCount
+        user.repositories.nodes.reduce((sum, node) => sum + (node?.stargazerCount || 0), 0),
+        user.repositories.nodes.reduce((sum, node) => sum + (node?.forkCount || 0), 0),
+        user.contributionsCollection.totalCommitContributions,
+        user.pullRequests.totalCount,
+        user.issues.totalCount,
+        user.repositoriesContributedTo.totalCount
     ];
 
-    const res = repos.map(i => ([
-        i.stargazers.totalCount,
-        i.forks.totalCount
-    ]));
-
-    res.push(statsArr);
-
-    return res;
-}
-
-async function updateCache(url, env, data = null) {
-    if (!data) {
-        data = await fetchData(env);
-    }
-    await caches.default.put(url, new Response(JSON.stringify(data), {
-        headers: {
-            'content-type': 'application/json',
-            'cache-control': 'public, max-age=3600'
-        }
-    }));
+    return [
+        [repo.stargazers.totalCount, repo.forks.totalCount],
+        statsArr
+    ];
 }

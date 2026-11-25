@@ -1,14 +1,5 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "kusanagiasamitest",
-  "compatibility_date": "2026-04-28",
-  "observability": {
-    "enabled": true
-  },
-  "assets": {
-    "directory": "."
-  },
-  "compatibility_flags": [
-    "nodejs_compat"
-  ]
+  "name": "mizuexodus",
+  "pages_build_output_dir": ".",
+  "compatibility_date": "2026-04-28"
 }

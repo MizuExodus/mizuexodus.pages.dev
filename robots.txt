@@ -1,2 +1,8 @@
 User-agent: *
-Disallow:
+Disallow: /fetchgithub
+Disallow: /fetchlanyard
+Disallow: /elaina
+Disallow: /marisa
+Disallow: /neurosama
+Disallow: /nocss
+Disallow: /nocss.html

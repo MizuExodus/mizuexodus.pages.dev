@@ -160,12 +160,39 @@ document.querySelectorAll('.overflow').forEach(e => {
     });
 });
 
-fetch('/fetchgithub').then(r => r.json()).then(repos => {
-    const stats = repos.pop();
-    document.querySelectorAll('.stat').forEach((stat, i) => stat.textContent = stats[i]);
-    document.querySelectorAll('.star').forEach((star, i) => star.textContent = repos[i][0]);
-    document.querySelectorAll('.fork').forEach((fork, i) => fork.textContent = repos[i][1]);
-});
+async function fetchJson(url, timeoutMs = 8000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        const res = await fetch(url, { signal: controller.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+!async function loadGithub() {
+    try {
+        const repos = await fetchJson('/fetchgithub', 8000);
+        if (!Array.isArray(repos) || repos.length < 2) return;
+        const stats = repos[repos.length - 1];
+        const repoList = repos.slice(0, -1);
+        if (!Array.isArray(stats)) return;
+
+        document.querySelectorAll('.stat').forEach((stat, i) => {
+            if (stats[i] !== undefined && stats[i] !== null) stat.textContent = stats[i];
+        });
+        document.querySelectorAll('.star').forEach((star, i) => {
+            if (Array.isArray(repoList[i]) && repoList[i][0] !== undefined) star.textContent = repoList[i][0];
+        });
+        document.querySelectorAll('.fork').forEach((fork, i) => {
+            if (Array.isArray(repoList[i]) && repoList[i][1] !== undefined) fork.textContent = repoList[i][1];
+        });
+    } catch (err) {
+        console.warn('GitHub stats unavailable:', err);
+    }
+}();
 
 const TIME_UNIT = [
     ['year', 60 * 60 * 24 * 365],
@@ -232,17 +259,77 @@ const TIME_UNIT = [
     });
 }();
 
-fetch('/fetchlanyard').then(r => r.json()).then(updateLanyard);
+let hasWsLanyardState = false;
+let lanyardReconnectAttempt = 0;
+let lanyardRenderToken = 0;
+const rpcIconCache = new Map();
+
+!async function loadInitialLanyard() {
+    try {
+        const data = await fetchJson('/fetchlanyard', 6000);
+        if (hasWsLanyardState) return;
+        if (data && typeof data === 'object' && data.discord_user) {
+            updateLanyard(data);
+        }
+    } catch (err) {
+        console.warn('Initial Lanyard fetch failed:', err);
+    }
+}();
 
 !function lanyard() {
     const ws = new WebSocket('wss://api.lanyard.rest/socket');
+    let heartbeatTimer = null;
 
-    ws.addEventListener('open', () => ws.send(JSON.stringify({ op: 2, d: { subscribe_to_id: '871407667501994015' } })));
-    ws.addEventListener('error', () => ws.close());
-    ws.addEventListener('close', () => setTimeout(lanyard, 1000));
-    ws.addEventListener('message', async ({ data }) => {
-        const { t, d } = JSON.parse(data);
+    const clearHeartbeat = () => {
+        if (heartbeatTimer !== null) {
+            clearInterval(heartbeatTimer);
+            heartbeatTimer = null;
+        }
+    };
+
+    ws.addEventListener('open', () => {
+        ws.send(JSON.stringify({ op: 2, d: { subscribe_to_id: '871407667501994015' } }));
+    });
+
+    ws.addEventListener('error', () => {
+        if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+            ws.close();
+        }
+    });
+
+    ws.addEventListener('close', () => {
+        clearHeartbeat();
+        const backoff = Math.min(60000, 1000 * Math.pow(2, Math.min(lanyardReconnectAttempt, 6)));
+        const jitter = Math.floor(Math.random() * 1000);
+        lanyardReconnectAttempt += 1;
+        setTimeout(lanyard, backoff + jitter);
+    });
+
+    ws.addEventListener('message', ({ data }) => {
+        let msg;
+        try {
+            msg = JSON.parse(data);
+        } catch {
+            return;
+        }
+        if (!msg || typeof msg !== 'object') return;
+
+        if (msg.op === 1 && typeof msg.d?.heartbeat_interval === 'number' && msg.d.heartbeat_interval > 0) {
+            clearHeartbeat();
+            heartbeatTimer = setInterval(() => {
+                if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ op: 3 }));
+                }
+            }, msg.d.heartbeat_interval);
+            return;
+        }
+
+        const { t, d } = msg;
         if (t !== 'INIT_STATE' && t !== 'PRESENCE_UPDATE') return;
+        if (!d || typeof d !== 'object' || !d.discord_user) return;
+
+        hasWsLanyardState = true;
+        lanyardReconnectAttempt = 0;
         updateLanyard(d);
     });
 }();
@@ -251,21 +338,29 @@ const ACTIVITY_TYPE = ['Playing', 'Streaming to', 'Listening to', 'Watching', 'C
 const STATUS_COLOR = { online: '#4b8', idle: '#fa1', dnd: '#f44', offline: '#778' };
 const cache = new Map();
 
-function updateLanyard({ discord_user, discord_status, activities }) {
-    update('.discord .avatar', 'style', `background-image: url(${imageProxy(`https://cdn.discordapp.com/avatars/${discord_user.id}/${discord_user.avatar}.webp?size=80`)})`);
-    update('.discord .display-name', 'textContent', discord_user.display_name);
-    update('.discord .color-dot', 'style', `background-color: ${STATUS_COLOR[discord_status]}`);
+function updateLanyard(payload) {
+    if (!payload || typeof payload !== 'object' || !payload.discord_user) return;
+    const { discord_user, discord_status, activities: rawActivities } = payload;
+    const token = ++lanyardRenderToken;
 
-    activities = activities.filter(a => a.type !== 4);
+    const avatarUrl = discord_user.avatar && discord_user.id
+        ? `https://cdn.discordapp.com/avatars/${encodeURIComponent(discord_user.id)}/${encodeURIComponent(discord_user.avatar)}.webp?size=80`
+        : 'https://cdn.discordapp.com/embed/avatars/0.png';
+    update('.discord .avatar', 'style.backgroundImage', toBackgroundImage(avatarUrl));
+    update('.discord .display-name', 'textContent', discord_user.display_name || discord_user.global_name || discord_user.username || '');
+    update('.discord .color-dot', 'style.backgroundColor', STATUS_COLOR[discord_status] || STATUS_COLOR.offline);
+
+    const activities = Array.isArray(rawActivities) ? rawActivities.filter(a => a && a.type !== 4) : [];
     if (!activities.length) {
-        update('.discord .status', 'textContent', discord_status);
+        update('.discord .status', 'textContent', discord_status || 'offline');
         update('.discord .activity', 'textContent', '');
         update('.discord .details', 'textContent', '');
         update('.discord .state', 'textContent', '');
-        update('.discord .large-image', 'style', '');
+        update('.discord .large-image', 'style.backgroundImage', '');
         update('.discord .large-image', 'title', '');
-        update('.discord .small-image', 'style', '');
+        update('.discord .small-image', 'style.backgroundImage', '');
         update('.discord .small-image', 'title', '');
+        update('.discord .image-container foreignObject', 'mask', '');
         setRpcTimestamp('undefined undefined');
         return;
     }
@@ -274,36 +369,104 @@ function updateLanyard({ discord_user, discord_status, activities }) {
 
     ['large', 'small'].forEach(async s => {
         const size = s === 'large' ? 160 : 60;
-        let imageUrl = a.assets?.[`${s}_image`];
-        if (!imageUrl) {
-            if (s === 'large') {
-                const { icon } = await fetch(`https://discord.com/api/v10/applications/${a.application_id}/rpc`).then(r => r.json());
-                if (icon) return update(`.discord .${s}-image`, 'style', `background-image: url(${imageProxy(`https://cdn.discordapp.com/app-icons/${a.application_id}/${icon}.png?size=${size}`)})`);
+        const rawImage = a.assets?.[`${s}_image`];
+        if (!rawImage) {
+            if (s === 'large' && a.application_id) {
+                const icon = await getApplicationRpcIcon(a.application_id);
+                if (token !== lanyardRenderToken) return;
+                if (icon) {
+                    const iconUrl = `https://cdn.discordapp.com/app-icons/${encodeURIComponent(a.application_id)}/${encodeURIComponent(icon)}.png?size=${size}`;
+                    const iconBg = toBackgroundImage(iconUrl);
+                    if (iconBg) {
+                        update('.discord .large-image', 'style.backgroundImage', iconBg);
+                        update('.discord .large-image', 'title', a.assets?.large_text || '');
+                        return;
+                    }
+                }
             }
-            update(`.discord .${s}-image`, 'style', '');
+            if (token !== lanyardRenderToken) return;
+            update(`.discord .${s}-image`, 'style.backgroundImage', '');
             update(`.discord .${s}-image`, 'title', '');
-            if (s === 'small') update(`.discord .image-container foreignObject`, 'mask', '');
+            if (s === 'small') update('.discord .image-container foreignObject', 'mask', '');
             return;
         }
-        if (imageUrl.startsWith('mp:')) imageUrl = `https://media.discordapp.net/${imageUrl.slice(3)}?width=${size}&height=${size}`;
-        else if (imageUrl.startsWith('spotify:')) imageUrl = `https://i.scdn.co/image/${imageUrl.slice(8)}`;
-        else imageUrl = `https://cdn.discordapp.com/app-assets/${a.application_id}/${imageUrl}.png?size=${size}`;
-        update(`.discord .${s}-image`, 'style', `background-image: url(${imageProxy(imageUrl)})`);
+
+        const resolvedUrl = resolveActivityImageUrl(rawImage, a.application_id, size);
+        const bgImage = toBackgroundImage(resolvedUrl);
+        if (!bgImage) {
+            update(`.discord .${s}-image`, 'style.backgroundImage', '');
+            update(`.discord .${s}-image`, 'title', '');
+            if (s === 'small') update('.discord .image-container foreignObject', 'mask', '');
+            return;
+        }
+
+        update(`.discord .${s}-image`, 'style.backgroundImage', bgImage);
         update(`.discord .${s}-image`, 'title', a.assets?.[`${s}_text`] || '');
-        if (s === 'small') update(`.discord .image-container foreignObject`, 'mask', 'url(#mask-large-image)');
+        if (s === 'small') update('.discord .image-container foreignObject', 'mask', 'url(#mask-large-image)');
     });
 
-    update('.discord .status', 'textContent', ACTIVITY_TYPE[a.type]);
-    update('.discord .activity', 'textContent', a.name);
-    update('.discord .details', 'textContent', a.details);
-    update('.discord .state', 'textContent', a.state);
+    update('.discord .status', 'textContent', ACTIVITY_TYPE[a.type] || '');
+    update('.discord .activity', 'textContent', a.name || '');
+    update('.discord .details', 'textContent', a.details || '');
+    update('.discord .state', 'textContent', a.state || '');
 
     const timestamp = `${a.timestamps?.start} ${a.timestamps?.end}`;
     if (cache.get('timestamp') !== timestamp) setRpcTimestamp(timestamp);
 }
 
+async function getApplicationRpcIcon(applicationId) {
+    if (!applicationId) return '';
+    if (rpcIconCache.has(applicationId)) return rpcIconCache.get(applicationId);
+    try {
+        const rpc = await fetchJson(`https://discord.com/api/v10/applications/${encodeURIComponent(applicationId)}/rpc`, 5000);
+        const icon = typeof rpc?.icon === 'string' ? rpc.icon : '';
+        rpcIconCache.set(applicationId, icon);
+        return icon;
+    } catch {
+        return '';
+    }
+}
+
+function resolveActivityImageUrl(imageUrl, applicationId, size) {
+    if (typeof imageUrl !== 'string' || !imageUrl) return '';
+    if (imageUrl.startsWith('mp:')) {
+        try {
+            const mediaUrl = new URL(`https://media.discordapp.net/${imageUrl.slice(3).replace(/^\/+/, '')}`);
+            if (!mediaUrl.searchParams.has('width')) mediaUrl.searchParams.set('width', String(size));
+            if (!mediaUrl.searchParams.has('height')) mediaUrl.searchParams.set('height', String(size));
+            return mediaUrl.href;
+        } catch {
+            return '';
+        }
+    }
+    if (imageUrl.startsWith('spotify:')) {
+        const id = imageUrl.slice(8);
+        return id ? `https://i.scdn.co/image/${encodeURIComponent(id)}` : '';
+    }
+    if (imageUrl.startsWith('https://')) {
+        return imageUrl;
+    }
+    if (imageUrl.includes('://') || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(imageUrl)) {
+        return '';
+    }
+    if (!applicationId) return '';
+    return `https://cdn.discordapp.com/app-assets/${encodeURIComponent(applicationId)}/${encodeURIComponent(imageUrl)}.png?size=${size}`;
+}
+
 function imageProxy(url) {
-    return `https://chino.is-a.dev/cdn-cgi/image/format=avif/${url}`;
+    if (typeof url !== 'string') return '';
+    try {
+        const parsed = new URL(url);
+        if (parsed.protocol !== 'https:') return '';
+        return parsed.href.replace(/["'\\()]/g, ch => `%${ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
+    } catch {
+        return '';
+    }
+}
+
+function toBackgroundImage(url) {
+    const safeUrl = imageProxy(url);
+    return safeUrl ? `url("${safeUrl}")` : '';
 }
 
 function update(selector, property, value) {
@@ -311,8 +474,14 @@ function update(selector, property, value) {
     if (cache.get(key) === value) return;
 
     let e = cache.get(selector);
-    if (!e) cache.set(selector, e = document.querySelector(selector));
-    if (['mask', 'datetime'].includes(property)) e.setAttribute(property, value);
+    if (!e) {
+        e = document.querySelector(selector);
+        if (!e) return;
+        cache.set(selector, e);
+    }
+    if (property === 'mask' && !value) e.removeAttribute('mask');
+    else if (['mask', 'datetime'].includes(property)) e.setAttribute(property, value);
+    else if (property.startsWith('style.')) e.style[property.slice(6)] = value;
     else e[property] = value;
     cache.set(key, value);
 }
