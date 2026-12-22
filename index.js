@@ -1,53 +1,3 @@
-// async function loadAnilistActivity() {
-//     try {
-//         const [{ User }, { Page }] = await Promise.all([
-//             anilistGetUser(),
-//             anilistGetActivity()
-//         ]);
-
-//         // Set avatar
-//         const avatarDiv = document.getElementById('anilist-avatar');
-//         avatarDiv.style.backgroundImage = `url(${User.avatar.large})`;
-//         avatarDiv.style.backgroundSize = 'cover';
-//         avatarDiv.style.backgroundColor = 'transparent';
-//         avatarDiv.querySelector('svg').style.display = 'none';
-
-//         // Set activities
-//         const activityEls = document.querySelectorAll('.anilist .activity');
-//         Page.activities.forEach((act, i) => {
-//             if (!activityEls[i] || !act.media) return;
-//             const el = activityEls[i];
-//             el.href = act.siteUrl;
-//             el.querySelector('.image').style.backgroundImage = `url(${act.media.coverImage.medium})`;
-//             el.querySelector('.status').textContent = act.status;
-//             el.querySelector('.title').textContent = act.media.title.userPreferred;
-//             el.querySelector('time').textContent = new Date(act.createdAt * 1000).toLocaleDateString();
-//         });
-//     } catch (e) {
-//         console.error('AniList error:', e);
-//     }
-// }
-
-// loadAnilistActivity();
-
-// async function loadLastFm() {
-//     try {
-//         const res = await fetch('/fetchlastfm');
-//         if (!res.ok) return;
-//         const { isPlaying, title, artist, image, url } = await res.json();
-
-//         document.getElementById('lastfm-title').textContent = title;
-//         document.getElementById('lastfm-artist').textContent = artist;
-//         document.getElementById('lastfm-status').textContent = isPlaying ? '▶ Now Playing' : 'Last played';
-//         document.getElementById('lastfm-image').style.backgroundImage = `url(${image})`;
-//         document.getElementById('lastfm-link').href = url;
-//     } catch (e) {
-//         console.error('Last.fm error:', e);
-//     }
-// }
-
-// loadLastFm();
-
 updateScrollPercent();
 ['scroll', 'resize'].forEach(e => addEventListener(e, updateScrollPercent));
 
@@ -192,71 +142,6 @@ async function fetchJson(url, timeoutMs = 8000) {
     } catch (err) {
         console.warn('GitHub stats unavailable:', err);
     }
-}();
-
-const TIME_UNIT = [
-    ['year', 60 * 60 * 24 * 365],
-    ['month', 60 * 60 * 24 * 30],
-    ['week', 60 * 60 * 24 * 7],
-    ['day', 60 * 60 * 24],
-    ['hour', 60 * 60],
-    ['minute', 60]
-];
-
-!async function anilist() {
-    const query = `query {
-        Page(page: 1, perPage: 4) {
-            activities(userId: 40847, sort: ID_DESC) {
-                ... on ListActivity {
-                    createdAt
-                    status
-                    progress
-                    media {
-                        coverImage {
-                            medium
-                        }
-                        title {
-                            english
-                            romaji
-                        }
-                        siteUrl
-                    }
-                }
-            }
-        }
-    }`;
-
-    const res = await fetch('https://graphql.anilist.co', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ query })
-    }).then(r => r.json());
-
-    if (!res.data) return;
-
-    const { activities } = res.data.Page;
-
-    document.querySelectorAll('.anilist .activity').forEach((a, i) => a.href = activities[i].media.siteUrl);
-    document.querySelectorAll('.anilist .activity .image').forEach((i, j) => i.style = `background-image: url(${imageProxy(activities[j].media.coverImage.medium)})`);
-    document.querySelectorAll('.anilist .activity .status').forEach((s, i) => s.textContent = `${activities[i].status}${activities[i].progress ? ` ${activities[i].progress}` : ''}`.charAt(0).toUpperCase() + `${activities[i].status}${activities[i].progress ? ` ${activities[i].progress}` : ''}`.slice(1));
-    document.querySelectorAll('.anilist .activity .title').forEach((t, i) => t.textContent = activities[i].media.title.english || activities[i].media.title.romaji);
-    document.querySelectorAll('.anilist .activity time').forEach((t, i) => {
-        const now = Math.floor(Date.now() / 1000);
-        const diff = now - activities[i].createdAt;
-        let textContent = 'just now';
-
-        for (const [unit, value] of TIME_UNIT) {
-            const amount = Math.floor(diff / value);
-            if (amount > 0) {
-                textContent = `${amount} ${unit}${amount > 1 ? 's' : ''} ago`;
-                break;
-            }
-        }
-
-        t.textContent = textContent;
-        t.setAttribute('datetime', new Date(activities[i].createdAt * 1000).toISOString());
-        t.title = new Date(activities[i].createdAt * 1000).toLocaleString();
-    });
 }();
 
 let hasWsLanyardState = false;
@@ -564,33 +449,65 @@ function formatTimezone(timezoneDiff) {
 }
 
 
+document.querySelectorAll('a[data-random-routes]').forEach(link => {
+    const routes = link.dataset.randomRoutes
+        .split(',')
+        .map(r => r.trim())
+        .filter(r => r.startsWith('/') && !r.startsWith('//'));
+    if (!routes.length) return;
+    link.addEventListener('click', () => {
+        link.href = routes[Math.floor(Math.random() * routes.length)];
+    });
+});
+
+document.addEventListener('click', () => {
+    const myAudio = document.querySelector('audio');
+    if (myAudio) {
+        myAudio.volume = 0.25;
+        if (myAudio.paused) {
+            myAudio.play().catch(() => {});
+        }
+    }
+}, { once: true });
+
 let isRecording = false;
 let recoder;
 let stream;
 
-document.querySelector('.recorder').addEventListener('click', async () => {
-    if (!isRecording) {
-        stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: { frameRate: { ideal: 60 } } });
-        recoder = new MediaRecorder(stream);
-        const [video] = stream.getVideoTracks();
+const recorderEl = document.querySelector('.recorder');
+if (recorderEl) {
+    recorderEl.addEventListener('click', async () => {
+        if (!isRecording) {
+            try {
+                stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: { frameRate: { ideal: 60 } } });
+            } catch {
+                return;
+            }
+            recoder = new MediaRecorder(stream);
+            const [video] = stream.getVideoTracks();
 
-        recoder.start();
-        isRecording = true;
+            recoder.start();
+            isRecording = true;
 
-        video.addEventListener('ended', () => {
-            recoder.stop();
+            if (video) {
+                video.addEventListener('ended', () => {
+                    if (recoder && recoder.state !== 'inactive') recoder.stop();
+                    isRecording = false;
+                }, { once: true });
+            }
+
+            recoder.addEventListener('dataavailable', e => {
+                const objectUrl = URL.createObjectURL(e.data);
+                const a = document.createElement('a');
+                a.href = objectUrl;
+                a.download = 'watch if cute.webm';
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+            });
+        } else {
+            if (recoder && recoder.state !== 'inactive') recoder.stop();
+            if (stream) stream.getTracks().forEach(track => track.stop());
             isRecording = false;
-        });
-
-        recoder.addEventListener('dataavailable', e => {
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(e.data);
-            a.download = 'watch if cute.webm';
-            a.click();
-        });
-    } else {
-        recoder.stop();
-        stream.getTracks().forEach(track => track.stop());
-        isRecording = false;
-    }
-});
+        }
+    });
+}

@@ -1,4 +1,5 @@
 (function () {
+    var root = document.documentElement;
     var el = document.getElementById('boot-terminal');
     var cmdEl = document.getElementById('boot-cmd');
     if (!el || !cmdEl) {
@@ -7,7 +8,6 @@
     }
 
     var fullCmd = "ssh -i ~/.ssh/id_ed25519 miyu@mizuexodus.pages.dev";
-    var root = document.documentElement;
     root.classList.add('boot-intro-active');
 
     function removeCriticalStyle() {

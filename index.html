@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="utf-8">
-    <script>document.documentElement.classList.add('boot-js')</script>
+    <script src="/boot-init.js"></script>
     <title>MizuExodus</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="A Vietnamese guy wandering around the internet.">
@@ -20,7 +20,6 @@
     <meta name="google-site-verification" content="QnPzHT-3k8oi0acqMvSozJjSGyAgimpbAop5WpEQ_Oc">
     <link rel="canonical" href="https://mizuexodus.pages.dev/">
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/index.css">
     <style id="boot-terminal-critical">
         #boot-terminal{position:fixed;inset:0;z-index:100000;background:#0d1117}
@@ -298,10 +297,7 @@
             </div>
 
            <div class="widget" style="--columns: 4; --rows: 4; --m-columns: 4; --m-rows: 2;">
-                <a href="/elaina" aria-label="Random" onclick="
-                    const routes = ['/elaina', '/neurosama', '/marisa'];
-                    this.href = routes[Math.floor(Math.random() * routes.length)];
-                ">
+                <a href="/elaina" aria-label="Random" data-random-routes="/elaina,/neurosama,/marisa">
                     <div class="image" style="--bg: var(--background); background-size: cover;"></div>
                 </a>
             </div>
@@ -410,20 +406,7 @@
         </div>
     </footer>
 
-<script defer src="/anilist.js"></script>
-    <script defer src="/fetchanilist.js"></script>
     <script defer src="/index.js"></script>
     <script defer src="/min.js"></script>
-    <script>
-document.addEventListener('click', function() {
-  var myAudio = document.querySelector('audio');
-  if (myAudio) {
-    myAudio.volume = 0.25;
-    if (myAudio.paused) {
-      myAudio.play();
-    }
-  }
-}, { once: true });
-</script>
 </body>
 </html>
