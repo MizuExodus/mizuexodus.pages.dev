@@ -10,11 +10,6 @@
     var fullCmd = "ssh -i ~/.ssh/id_ed25519 miyu@mizuexodus.pages.dev";
     root.classList.add('boot-intro-active');
 
-    function removeCriticalStyle() {
-        var c = document.getElementById('boot-terminal-critical');
-        if (c) c.remove();
-    }
-
     function finish() {
         el.classList.add('is-exiting');
         el.addEventListener(
@@ -24,7 +19,6 @@
                 el.remove();
                 root.classList.remove('boot-intro-active');
                 root.classList.add('boot-intro-done');
-                removeCriticalStyle();
                 if(typeof applyNameAnimation === 'function') applyNameAnimation();
             },
             { once: true }

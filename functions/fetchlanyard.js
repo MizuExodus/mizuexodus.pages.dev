@@ -29,6 +29,7 @@ function isValidLanyardPayload(data) {
 
 async function fetchData() {
     const response = await fetch(LANYARD_USER_URL, {
+        redirect: 'error',
         headers: {
             'accept': 'application/json'
         },
