@@ -18,6 +18,10 @@ header svg {
     filter: blur(10px) brightness(0.7);
 }
 
+#boot-terminal {
+    display: none !important;
+}
+
 .arrow,
 .js,
 .project .meta>div:not(.lang) {

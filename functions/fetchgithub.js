@@ -4,7 +4,7 @@ const GITHUB_GRAPHQL_QUERY = `{
     a: repository(owner: "MizuExodus", name: "mizuexodus.pages.dev") { stargazers { totalCount } forks { totalCount } }
 
     z: user(login: "MizuExodus") {
-        repositories(first: 100, ownerAffiliations: OWNER) {
+        repositories(first: 100, ownerAffiliations: OWNER, privacy: PUBLIC) {
             nodes {
                 stargazerCount
                 forkCount
@@ -60,6 +60,7 @@ async function fetchData(env) {
 
     const response = await fetch('https://api.github.com/graphql', {
         method: 'POST',
+        redirect: 'error',
         headers: {
             'accept': 'application/json',
             'content-type': 'application/json',

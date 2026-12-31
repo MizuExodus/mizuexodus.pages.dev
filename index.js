@@ -199,13 +199,14 @@ const rpcIconCache = new Map();
         }
         if (!msg || typeof msg !== 'object') return;
 
-        if (msg.op === 1 && typeof msg.d?.heartbeat_interval === 'number' && msg.d.heartbeat_interval > 0) {
+        if (msg.op === 1 && typeof msg.d?.heartbeat_interval === 'number' && Number.isFinite(msg.d.heartbeat_interval) && msg.d.heartbeat_interval > 0) {
             clearHeartbeat();
+            const intervalMs = Math.max(5000, Math.min(msg.d.heartbeat_interval, 120000));
             heartbeatTimer = setInterval(() => {
                 if (ws.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify({ op: 3 }));
                 }
-            }, msg.d.heartbeat_interval);
+            }, intervalMs);
             return;
         }
 
@@ -221,19 +222,33 @@ const rpcIconCache = new Map();
 
 const ACTIVITY_TYPE = ['Playing', 'Streaming to', 'Listening to', 'Watching', 'Custom status', 'Competing in'];
 const STATUS_COLOR = { online: '#4b8', idle: '#fa1', dnd: '#f44', offline: '#778' };
+const ALLOWED_IMAGE_HOSTS = new Set(['cdn.discordapp.com', 'media.discordapp.net', 'i.scdn.co']);
+const DISCORD_SNOWFLAKE_RE = /^\d{17,20}$/;
+const SAFE_ASSET_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 const cache = new Map();
+
+function isDiscordSnowflake(value) {
+    return typeof value === 'string' && DISCORD_SNOWFLAKE_RE.test(value);
+}
+
+function isSafeAssetId(value) {
+    return typeof value === 'string' && SAFE_ASSET_ID_RE.test(value);
+}
 
 function updateLanyard(payload) {
     if (!payload || typeof payload !== 'object' || !payload.discord_user) return;
     const { discord_user, discord_status, activities: rawActivities } = payload;
     const token = ++lanyardRenderToken;
 
-    const avatarUrl = discord_user.avatar && discord_user.id
-        ? `https://cdn.discordapp.com/avatars/${encodeURIComponent(discord_user.id)}/${encodeURIComponent(discord_user.avatar)}.webp?size=80`
+    const avatarUrl = isDiscordSnowflake(discord_user.id) && isSafeAssetId(discord_user.avatar)
+        ? `https://cdn.discordapp.com/avatars/${discord_user.id}/${discord_user.avatar}.webp?size=80`
         : 'https://cdn.discordapp.com/embed/avatars/0.png';
     update('.discord .avatar', 'style.backgroundImage', toBackgroundImage(avatarUrl));
     update('.discord .display-name', 'textContent', discord_user.display_name || discord_user.global_name || discord_user.username || '');
-    update('.discord .color-dot', 'style.backgroundColor', STATUS_COLOR[discord_status] || STATUS_COLOR.offline);
+    const statusColor = typeof discord_status === 'string' && Object.hasOwn(STATUS_COLOR, discord_status)
+        ? STATUS_COLOR[discord_status]
+        : STATUS_COLOR.offline;
+    update('.discord .color-dot', 'style.backgroundColor', statusColor);
 
     const activities = Array.isArray(rawActivities) ? rawActivities.filter(a => a && a.type !== 4) : [];
     if (!activities.length) {
@@ -256,11 +271,11 @@ function updateLanyard(payload) {
         const size = s === 'large' ? 160 : 60;
         const rawImage = a.assets?.[`${s}_image`];
         if (!rawImage) {
-            if (s === 'large' && a.application_id) {
+            if (s === 'large' && isDiscordSnowflake(a.application_id)) {
                 const icon = await getApplicationRpcIcon(a.application_id);
                 if (token !== lanyardRenderToken) return;
-                if (icon) {
-                    const iconUrl = `https://cdn.discordapp.com/app-icons/${encodeURIComponent(a.application_id)}/${encodeURIComponent(icon)}.png?size=${size}`;
+                if (isSafeAssetId(icon)) {
+                    const iconUrl = `https://cdn.discordapp.com/app-icons/${a.application_id}/${icon}.png?size=${size}`;
                     const iconBg = toBackgroundImage(iconUrl);
                     if (iconBg) {
                         update('.discord .large-image', 'style.backgroundImage', iconBg);
@@ -290,7 +305,10 @@ function updateLanyard(payload) {
         if (s === 'small') update('.discord .image-container foreignObject', 'mask', 'url(#mask-large-image)');
     });
 
-    update('.discord .status', 'textContent', ACTIVITY_TYPE[a.type] || '');
+    const activityType = Number.isInteger(a.type) && a.type >= 0 && a.type < ACTIVITY_TYPE.length
+        ? ACTIVITY_TYPE[a.type]
+        : '';
+    update('.discord .status', 'textContent', activityType);
     update('.discord .activity', 'textContent', a.name || '');
     update('.discord .details', 'textContent', a.details || '');
     update('.discord .state', 'textContent', a.state || '');
@@ -300,11 +318,11 @@ function updateLanyard(payload) {
 }
 
 async function getApplicationRpcIcon(applicationId) {
-    if (!applicationId) return '';
+    if (!isDiscordSnowflake(applicationId)) return '';
     if (rpcIconCache.has(applicationId)) return rpcIconCache.get(applicationId);
     try {
-        const rpc = await fetchJson(`https://discord.com/api/v10/applications/${encodeURIComponent(applicationId)}/rpc`, 5000);
-        const icon = typeof rpc?.icon === 'string' ? rpc.icon : '';
+        const rpc = await fetchJson(`https://discord.com/api/v10/applications/${applicationId}/rpc`, 5000);
+        const icon = isSafeAssetId(rpc?.icon) ? rpc.icon : '';
         rpcIconCache.set(applicationId, icon);
         return icon;
     } catch {
@@ -326,7 +344,7 @@ function resolveActivityImageUrl(imageUrl, applicationId, size) {
     }
     if (imageUrl.startsWith('spotify:')) {
         const id = imageUrl.slice(8);
-        return id ? `https://i.scdn.co/image/${encodeURIComponent(id)}` : '';
+        return isSafeAssetId(id) ? `https://i.scdn.co/image/${id}` : '';
     }
     if (imageUrl.startsWith('https://')) {
         return imageUrl;
@@ -334,8 +352,8 @@ function resolveActivityImageUrl(imageUrl, applicationId, size) {
     if (imageUrl.includes('://') || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(imageUrl)) {
         return '';
     }
-    if (!applicationId) return '';
-    return `https://cdn.discordapp.com/app-assets/${encodeURIComponent(applicationId)}/${encodeURIComponent(imageUrl)}.png?size=${size}`;
+    if (!isDiscordSnowflake(applicationId) || !isSafeAssetId(imageUrl)) return '';
+    return `https://cdn.discordapp.com/app-assets/${applicationId}/${imageUrl}.png?size=${size}`;
 }
 
 function imageProxy(url) {
@@ -343,6 +361,8 @@ function imageProxy(url) {
     try {
         const parsed = new URL(url);
         if (parsed.protocol !== 'https:') return '';
+        if (!ALLOWED_IMAGE_HOSTS.has(parsed.hostname)) return '';
+        if (parsed.username || parsed.password || parsed.port) return '';
         return parsed.href.replace(/["'\\()]/g, ch => `%${ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
     } catch {
         return '';
@@ -469,45 +489,3 @@ document.addEventListener('click', () => {
         }
     }
 }, { once: true });
-
-let isRecording = false;
-let recoder;
-let stream;
-
-const recorderEl = document.querySelector('.recorder');
-if (recorderEl) {
-    recorderEl.addEventListener('click', async () => {
-        if (!isRecording) {
-            try {
-                stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: { frameRate: { ideal: 60 } } });
-            } catch {
-                return;
-            }
-            recoder = new MediaRecorder(stream);
-            const [video] = stream.getVideoTracks();
-
-            recoder.start();
-            isRecording = true;
-
-            if (video) {
-                video.addEventListener('ended', () => {
-                    if (recoder && recoder.state !== 'inactive') recoder.stop();
-                    isRecording = false;
-                }, { once: true });
-            }
-
-            recoder.addEventListener('dataavailable', e => {
-                const objectUrl = URL.createObjectURL(e.data);
-                const a = document.createElement('a');
-                a.href = objectUrl;
-                a.download = 'watch if cute.webm';
-                a.click();
-                setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-            });
-        } else {
-            if (recoder && recoder.state !== 'inactive') recoder.stop();
-            if (stream) stream.getTracks().forEach(track => track.stop());
-            isRecording = false;
-        }
-    });
-}

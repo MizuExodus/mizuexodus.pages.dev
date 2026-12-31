@@ -1019,6 +1019,10 @@ html {
 }
 
 /* Boot: SSH terminal intro */
+html.boot-intro-active {
+    overflow: hidden;
+}
+
 .boot-terminal {
     position: fixed;
     inset: 0;
