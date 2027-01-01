@@ -42,7 +42,7 @@ function decodeBase64Utf8(b64) {
 }
 
 async function getSecretConfig(env) {
-    const password = typeof env?.READ_PASSWORD === 'string' ? env.READ_PASSWORD : '';
+    const password = typeof env?.READ_PASSWORD === 'string' ? env.READ_PASSWORD.trim() : '';
     let content = '';
     if (typeof env?.READ_CONTENT_B64 === 'string' && env.READ_CONTENT_B64.trim() !== '') {
         content = decodeBase64Utf8(env.READ_CONTENT_B64);
@@ -358,8 +358,8 @@ export async function onRequestPost({ request, env }) {
         return jsonResponse({ ok: false, error: 'Invalid JSON' }, 400);
     }
 
-    const submittedPassword = body?.password;
-    if (typeof submittedPassword !== 'string' || submittedPassword.length === 0 || submittedPassword.length > MAX_PASSWORD_LEN) {
+    const submittedPassword = typeof body?.password === 'string' ? body.password.trim() : '';
+    if (!submittedPassword || submittedPassword.length > MAX_PASSWORD_LEN) {
         recordFailure(clientIp, now);
         await new Promise(resolve => setTimeout(resolve, 300));
         return jsonResponse({ ok: false, error: 'Incorrect password.' }, 401);
