@@ -1028,12 +1028,20 @@ html.boot-intro-active {
     inset: 0;
     z-index: 100000;
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: 14px;
     padding: clamp(12px, 4vw, 28px);
     box-sizing: border-box;
     background: radial-gradient(ellipse 120% 80% at 50% 20%, #161b22 0%, #0d1117 55%);
+    cursor: pointer;
+    outline: none;
     transition: opacity 0.55s ease, visibility 0s linear 0.55s;
+}
+
+.boot-terminal.is-running {
+    cursor: default;
 }
 
 .boot-terminal.is-exiting {
@@ -1047,6 +1055,7 @@ html.boot-intro-active {
     flex-direction: column;
     align-items: stretch;
     width: min(880px, 100%);
+    max-width: 100%;
     border-radius: 10px;
     overflow: hidden;
     box-shadow:
@@ -1055,6 +1064,33 @@ html.boot-intro-active {
     font-family: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, monospace;
     font-size: clamp(13px, 2.1vw, 15px);
     line-height: 1.55;
+}
+
+.boot-terminal:focus-visible .boot-terminal-window {
+    box-shadow:
+        0 0 0 2px rgba(88, 166, 255, 0.65),
+        0 24px 80px rgba(0, 0, 0, 0.55);
+}
+
+.boot-terminal-hint {
+    color: #8b949e;
+    font-family: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, monospace;
+    font-size: clamp(12px, 1.8vw, 13px);
+    letter-spacing: 0.04em;
+    opacity: 0.72;
+    user-select: none;
+    transition: opacity 0.2s ease;
+}
+
+.boot-terminal:hover .boot-terminal-hint,
+.boot-terminal:focus-visible .boot-terminal-hint {
+    opacity: 1;
+}
+
+.boot-terminal.is-running .boot-terminal-hint,
+.boot-terminal.is-exiting .boot-terminal-hint {
+    opacity: 0;
+    pointer-events: none;
 }
 
 .boot-terminal-chrome {

@@ -27,7 +27,7 @@
 </head>
 
 <body style="--scroll: 0;">
-    <div id="boot-terminal" class="boot-terminal" role="presentation" aria-hidden="true">
+    <div id="boot-terminal" class="boot-terminal" tabindex="0" role="button" aria-label="Click to run command and enter website">
         <div class="boot-terminal-window">
             <div class="boot-terminal-chrome">
                 <span class="boot-terminal-dot boot-terminal-dot--r" aria-hidden="true"></span>
@@ -41,6 +41,7 @@
                 </div>
             </div>
         </div>
+        <div class="boot-terminal-hint" aria-hidden="true">click anywhere to connect</div>
     </div>
     <script src="/boot.js"></script>
     

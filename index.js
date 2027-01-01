@@ -480,12 +480,23 @@ document.querySelectorAll('a[data-random-routes]').forEach(link => {
     });
 });
 
-document.addEventListener('click', () => {
-    const myAudio = document.querySelector('audio');
-    if (myAudio) {
-        myAudio.volume = 0.25;
-        if (myAudio.paused) {
-            myAudio.play().catch(() => {});
-        }
+function tryAutoPlayAudio() {
+    if (document.documentElement.dataset.audioStarted === '1') {
+        document.removeEventListener('click', tryAutoPlayAudio);
+        return;
     }
-}, { once: true });
+    const myAudio = document.querySelector('audio');
+    if (!myAudio) return;
+    document.documentElement.dataset.audioStarted = '1';
+    document.removeEventListener('click', tryAutoPlayAudio);
+    myAudio.volume = 0.25;
+    if (myAudio.paused) {
+        myAudio.play().catch(() => {
+            delete document.documentElement.dataset.audioStarted;
+        });
+    }
+}
+
+if (document.documentElement.dataset.audioStarted !== '1') {
+    document.addEventListener('click', tryAutoPlayAudio);
+}
