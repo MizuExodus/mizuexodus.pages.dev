@@ -1,3 +1,6 @@
 # Local environment variables for `wrangler pages dev` (copy to .dev.vars)
 # GitHub Personal Access Token (public read access) used by /fetchgithub
 GITHUB_TOKEN=
+# Password and UTF-8 Base64 content for the protected /read page
+READ_PASSWORD=
+READ_CONTENT_B64=

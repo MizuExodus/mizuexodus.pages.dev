@@ -67,7 +67,9 @@ function isBlockedInternalRequest(request) {
 
 function applySecurityHeaders(headers) {
     headers.set('X-Content-Type-Options', 'nosniff');
-    headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (!headers.has('Referrer-Policy')) {
+        headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    }
     headers.set('X-Frame-Options', 'DENY');
     headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), display-capture=()');
     headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');

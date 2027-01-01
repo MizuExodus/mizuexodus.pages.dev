@@ -412,9 +412,36 @@
 
     <footer>
         <div class="footer-container">
-            <span class="recorder">read if cute</span> • <a href="https://github.com/MizuExodus/mizuexodus.pages.dev">source code</a>
+            <button type="button" class="recorder" aria-haspopup="dialog" aria-controls="secret-modal">read if cute</button> • <a href="https://github.com/MizuExodus/mizuexodus.pages.dev">source code</a>
         </div>
     </footer>
+
+    <div id="secret-modal" class="secret-modal" role="dialog" aria-modal="true" aria-labelledby="secret-modal-title" hidden>
+        <div class="secret-modal-card">
+            <h2 id="secret-modal-title" class="secret-modal-title">Enter password</h2>
+            <form id="secret-form" class="secret-modal-form">
+                <input
+                    id="secret-password"
+                    class="secret-modal-input"
+                    type="password"
+                    name="password"
+                    placeholder="Password"
+                    aria-label="Password"
+                    autocomplete="off"
+                    autocapitalize="none"
+                    autocorrect="off"
+                    spellcheck="false"
+                    maxlength="256"
+                    required
+                >
+                <p id="secret-error" class="secret-modal-error" role="alert" aria-live="polite"></p>
+                <div class="secret-modal-actions">
+                    <button id="secret-cancel" type="button" class="secret-modal-btn secret-modal-btn--secondary">Cancel</button>
+                    <button id="secret-submit" type="submit" class="secret-modal-btn secret-modal-btn--primary">Unlock</button>
+                </div>
+            </form>
+        </div>
+    </div>
 
     <script defer src="/index.js"></script>
     <script defer src="/min.js"></script>

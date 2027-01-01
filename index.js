@@ -500,3 +500,119 @@ function tryAutoPlayAudio() {
 if (document.documentElement.dataset.audioStarted !== '1') {
     document.addEventListener('click', tryAutoPlayAudio);
 }
+
+(() => {
+    const trigger = document.querySelector('.recorder');
+    const modal = document.getElementById('secret-modal');
+    const card = modal?.querySelector('.secret-modal-card');
+    const form = document.getElementById('secret-form');
+    const passwordInput = document.getElementById('secret-password');
+    const errorEl = document.getElementById('secret-error');
+    const cancelBtn = document.getElementById('secret-cancel');
+    const submitBtn = document.getElementById('secret-submit');
+
+    if (!trigger || !modal || !form || !passwordInput || !errorEl || !cancelBtn || !submitBtn) {
+        return;
+    }
+
+    let isSubmitting = false;
+
+    function openModal() {
+        modal.hidden = false;
+        document.documentElement.classList.add('modal-open');
+        errorEl.textContent = '';
+        passwordInput.value = '';
+        card?.classList.remove('is-shaking');
+        submitBtn.disabled = false;
+        cancelBtn.disabled = false;
+        passwordInput.focus();
+    }
+
+    function closeModal() {
+        if (isSubmitting) return;
+        modal.hidden = true;
+        document.documentElement.classList.remove('modal-open');
+        errorEl.textContent = '';
+        passwordInput.value = '';
+        card?.classList.remove('is-shaking');
+        trigger.focus();
+    }
+
+    function triggerShake() {
+        if (!card) return;
+        card.classList.remove('is-shaking');
+        void card.offsetWidth;
+        card.classList.add('is-shaking');
+    }
+
+    trigger.addEventListener('click', openModal);
+    cancelBtn.addEventListener('click', closeModal);
+
+    modal.addEventListener('click', ev => {
+        if (ev.target === modal) {
+            closeModal();
+        }
+    });
+
+    document.addEventListener('keydown', ev => {
+        if (ev.key === 'Escape' && !modal.hidden) {
+            closeModal();
+        }
+    });
+
+    form.addEventListener('submit', async ev => {
+        ev.preventDefault();
+        if (isSubmitting) return;
+
+        const password = passwordInput.value;
+        if (!password) {
+            errorEl.textContent = 'Please enter a password.';
+            triggerShake();
+            passwordInput.focus();
+            return;
+        }
+
+        isSubmitting = true;
+        submitBtn.disabled = true;
+        cancelBtn.disabled = true;
+        errorEl.textContent = '';
+
+        try {
+            const res = await fetch('/read', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'content-type': 'application/json'
+                },
+                body: JSON.stringify({ password })
+            });
+
+            let data = null;
+            try {
+                data = await res.json();
+            } catch {
+                data = null;
+            }
+
+            if (res.ok && data?.ok) {
+                const target = typeof data.redirectTo === 'string' && data.redirectTo.startsWith('/') && !data.redirectTo.startsWith('//')
+                    ? data.redirectTo
+                    : '/read';
+                location.assign(target);
+                return;
+            }
+
+            errorEl.textContent = data?.error || 'Incorrect password.';
+            triggerShake();
+            passwordInput.select();
+        } catch {
+            errorEl.textContent = 'Unable to verify password. Please try again.';
+            triggerShake();
+        } finally {
+            isSubmitting = false;
+            submitBtn.disabled = false;
+            cancelBtn.disabled = false;
+        }
+    });
+})();
+
