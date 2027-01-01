@@ -11,11 +11,15 @@ header svg {
 
 .main-container {
     opacity: 1;
-    margin-bottom: 35vh;
+    transform: none;
 }
 
 .background {
     filter: blur(10px) brightness(0.7);
+}
+
+.background-blur {
+    display: none;
 }
 
 #boot-terminal {

@@ -45,10 +45,11 @@
     </div>
     <script src="/boot.js"></script>
     
-    <img class="background" src="/bg.avif" alt="">
+    <img class="background" src="/bg.avif" alt="" decoding="async">
+    <div class="background-blur" aria-hidden="true"></div>
     
     <header>
-        <img src="/avatar.avif?v=2" height="200" width="200" alt="avatar">
+        <img src="/avatar.avif?v=2" height="200" width="200" alt="avatar" decoding="async">
         <div class="name-container">
             <h1>
                 <svg viewBox="0 0 660 120">
@@ -317,7 +318,7 @@
 
             <div class="widget" style="--columns: 4; --rows: 1;">
                 <div style="display:flex; justify-content:center; align-items:center; width:100%; height:100%; border-radius: inherit; padding: 4px 0;">
-                    <img src="https://count.getloli.com/get/@MizuExodus?theme=gelbooru" alt="visitor counter" referrerpolicy="no-referrer" style="height: 80px; image-rendering: crisp-edges;">
+                    <img src="https://count.getloli.com/get/@MizuExodus?theme=gelbooru" alt="visitor counter" referrerpolicy="no-referrer" loading="lazy" decoding="async" style="height: 80px; image-rendering: crisp-edges;">
                 </div>
             </div>
 
@@ -368,8 +369,8 @@
         <aside>
             <div class="widget" style="--columns: 2; --rows: 1;">
                 <div style="display:flex; align-items:center; justify-content:center; gap: 12px; padding: 8px; width:100%; height:100%;">
-                    <img src="/GitHub.png" alt="GitHub" title="GitHub User" style="height: 44px; object-fit: contain;">
-                    <img src="/Cloudflare.png" alt="Cloudflare" title="Proud Cloudflare User" style="height: 44px; object-fit: contain;">
+                    <img src="/GitHub.png" alt="GitHub" title="GitHub User" loading="lazy" decoding="async" style="height: 44px; object-fit: contain;">
+                    <img src="/Cloudflare.png" alt="Cloudflare" title="Proud Cloudflare User" loading="lazy" decoding="async" style="height: 44px; object-fit: contain;">
                 </div>
             </div>
 

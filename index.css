@@ -50,17 +50,26 @@ body {
     }
 }
 
-.background {
-    --multiplier: clamp(0, calc(-5 * var(--scroll, 0) + 1.5), 1);
+.background,
+.background-blur {
     position: fixed;
-    transform: translate(calc(var(--tx, 0) * var(--multiplier, 1)), calc(var(--ty, 0) * var(--multiplier, 1)));
     z-index: -1;
-    filter: blur(clamp(0px, calc(50px * var(--scroll, 0) + -5px), 10px)) brightness(clamp(.7, calc(-.5 * var(--scroll, 0) + .85), .8));
     inset: -30px;
     width: calc(100% + 60px);
     height: calc(100% + 60px);
+    pointer-events: none;
+}
+
+.background {
+    --multiplier: clamp(0, calc(-5 * var(--scroll, 0) + 1.5), 1);
+    transform: translate(calc(var(--tx, 0) * var(--multiplier, 1)), calc(var(--ty, 0) * var(--multiplier, 1)));
+    filter: blur(clamp(0px, calc(50px * var(--scroll, 0) + -5px), 10px)) brightness(clamp(.7, calc(-.5 * var(--scroll, 0) + .85), .8));
     background-color: #9af;
     object-fit: cover;
+}
+
+.background-blur {
+    display: none;
 }
 
 header {
@@ -145,6 +154,7 @@ header .name-container {
 }
 
 header h1 svg {
+    -webkit-backdrop-filter: saturate(2) brightness(2.5) blur(12px);
     backdrop-filter: saturate(2) brightness(2.5) blur(12px);
     width: min(500px, 100%);
     transform: translateZ(0);
@@ -241,7 +251,7 @@ html:not(.boot-js) header .bio {
     opacity: .8;
 }
 
-body[style*='.'] .arrow {
+body.has-scrolled .arrow {
     opacity: 0;
     pointer-events: none;
 }
@@ -250,9 +260,13 @@ body[style*='.'] .arrow {
     display: grid;
     grid-template-columns: repeat(12, 1fr);
     gap: 60px;
-    opacity: calc(var(--scroll) / .15);
-    margin-top: max(0px, calc(-140vh * var(--scroll) + 35vh));
-    margin-bottom: calc(35vh - max(0px, calc(-140vh * var(--scroll) + 35vh)));
+    opacity: clamp(0, calc(var(--scroll, 0) / .15), 1);
+    transform: translate3d(0, max(0px, calc(-140vh * var(--scroll, 0) + 35vh)), 0);
+}
+
+body.scroll-settled .main-container {
+    opacity: 1;
+    transform: none;
 }
 
 @media (width < 1300px) {
@@ -378,6 +392,67 @@ main {
 .project:has(> a:not([href='#'])):active {
     transform: scale(0.975) translateZ(0);
     transition-duration: 0.1s;
+}
+
+@media (width < 880px), (hover: none) and (pointer: coarse) {
+    :root {
+        --widget: rgba(16, 25, 42, 0.42);
+        --widget-hover: rgba(24, 38, 62, 0.48);
+    }
+
+    .background {
+        transform: none;
+        filter: brightness(0.85);
+    }
+
+    .background-blur {
+        display: block;
+        background: var(--background) center / cover no-repeat;
+        filter: blur(10px) brightness(0.7);
+        opacity: clamp(0, calc(5 * var(--scroll, 0) - 0.5), 1);
+        transform: translateZ(0);
+    }
+
+    header h1 svg {
+        -webkit-backdrop-filter: saturate(1.6) brightness(2.2) blur(6px);
+        backdrop-filter: saturate(1.6) brightness(2.2) blur(6px);
+    }
+
+    .widget,
+    .project {
+        -webkit-backdrop-filter: blur(10px);
+        backdrop-filter: blur(10px);
+        box-shadow:
+            0 8px 20px rgba(0, 0, 0, 0.32),
+            inset 0 1px 1px rgba(255, 255, 255, 0.38);
+    }
+}
+
+@media (hover: none) and (pointer: coarse) {
+    .widget,
+    .project {
+        transition: transform 0.15s ease;
+    }
+
+    .widget::before,
+    .project::before,
+    .widget::after,
+    .project::after {
+        transition: none;
+    }
+
+    .widget:hover,
+    .project:hover {
+        background-color: var(--widget);
+        box-shadow:
+            0 8px 20px rgba(0, 0, 0, 0.32),
+            inset 0 1px 1px rgba(255, 255, 255, 0.38);
+    }
+
+    .widget:has(> a:not([href='#'])):hover,
+    .project:has(> a:not([href='#'])):hover {
+        transform: translateZ(0);
+    }
 }
 
 .widget {
@@ -706,6 +781,7 @@ main {
     position: relative;
     aspect-ratio: 1/1;
     height: 100%;
+    contain: layout paint;
 }
 
 .clock .face div,
@@ -881,7 +957,7 @@ footer {
     display: flex;
     justify-content: center;
     align-items: center;
-    margin-top: -35vh;
+    margin-top: 0;
     height: 15vh;
     font-size: 20px;
 }
