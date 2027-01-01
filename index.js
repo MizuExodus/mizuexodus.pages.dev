@@ -1,90 +1,42 @@
-const SCROLL_EFFECT_MAX = 0.3;
-const isCoarsePointer = matchMedia('(hover: none) and (pointer: coarse)').matches;
-let viewportWidth = innerWidth;
-let viewportHeight = innerHeight || 1;
-let lastScrollRatio = -1;
-let isScrollTicking = false;
-let isArrowHidden = false;
-let isMainSettled = false;
+updateScrollPercent();
+['scroll', 'resize'].forEach(e => addEventListener(e, updateScrollPercent));
 
-function syncScrollState() {
-    isScrollTicking = false;
-    const y = scrollY;
-    const rawRatio = y / viewportHeight;
-    const clampedRatio = Math.min(SCROLL_EFFECT_MAX, Math.max(0, rawRatio));
-
-    if (clampedRatio !== lastScrollRatio) {
-        lastScrollRatio = clampedRatio;
-        document.body.style.setProperty('--scroll', clampedRatio === 0 ? '0' : clampedRatio.toFixed(4));
-    }
-
-    const shouldHideArrow = y > 2;
-    if (shouldHideArrow !== isArrowHidden) {
-        isArrowHidden = shouldHideArrow;
-        document.body.classList.toggle('has-scrolled', shouldHideArrow);
-    }
-
-    const shouldSettleMain = rawRatio >= 0.25;
-    if (shouldSettleMain !== isMainSettled) {
-        isMainSettled = shouldSettleMain;
-        document.body.classList.toggle('scroll-settled', shouldSettleMain);
-    }
+function updateScrollPercent() {
+    document.body.style.setProperty('--scroll', scrollY / innerHeight);
 }
-
-function scheduleScrollSync() {
-    if (isScrollTicking) return;
-    isScrollTicking = true;
-    requestAnimationFrame(syncScrollState);
-}
-
-function handleResize() {
-    const widthChanged = innerWidth !== viewportWidth;
-    const heightDelta = Math.abs(innerHeight - viewportHeight);
-    if (!isCoarsePointer || widthChanged || heightDelta > 160) {
-        viewportWidth = innerWidth;
-        viewportHeight = innerHeight || 1;
-    }
-    scheduleScrollSync();
-}
-
-syncScrollState();
-addEventListener('scroll', scheduleScrollSync, { passive: true });
-addEventListener('resize', handleResize, { passive: true });
 
 const bg = document.querySelector('.background');
 
-if (!isCoarsePointer && bg) {
-    addEventListener('touchstart', () => bg.style.setProperty('--multiplier', '0'), { once: true, passive: true });
+addEventListener('touchstart', () => bg.style.setProperty('--multiplier', '0'), { once: true });
 
-    let isUpdatingBgPosition = false;
-    let isMouseLeft = false;
+let isUpdatingBgPosition = false;
+let isMouseLeft = false;
 
-    addEventListener('mousemove', ({ clientX, clientY }) => {
-        if (isUpdatingBgPosition) return;
-        isUpdatingBgPosition = true;
-        requestAnimationFrame(() => {
-            if (isMouseLeft) return isUpdatingBgPosition = false;
-            bg.style.setProperty('--tx', `${20 * (clientX - innerWidth / 2) / innerWidth}px`);
-            bg.style.setProperty('--ty', `${20 * (clientY - innerHeight / 2) / innerHeight}px`);
-            isUpdatingBgPosition = false;
-        });
-    }, { passive: true });
-
-    document.addEventListener('mouseleave', () => {
-        isMouseLeft = true;
-        bg.removeAttribute('style');
-        applyBackgroundTransition();
+addEventListener('mousemove', ({ clientX, clientY }) => {
+    if (isUpdatingBgPosition) return;
+    isUpdatingBgPosition = true;
+    requestAnimationFrame(() => {
+        if (isMouseLeft) return isUpdatingBgPosition = false;
+        bg.style.setProperty('--tx', `${20 * (clientX - innerWidth / 2) / innerWidth}px`);
+        bg.style.setProperty('--ty', `${20 * (clientY - innerHeight / 2) / innerHeight}px`);
+        isUpdatingBgPosition = false;
     });
+});
 
-    document.addEventListener('mouseenter', () => {
-        isMouseLeft = false;
-        applyBackgroundTransition();
-    });
+document.addEventListener('mouseleave', () => {
+    isMouseLeft = true;
+    bg.removeAttribute('style');
+    applyBackgroundTransition();
+});
 
-    function applyBackgroundTransition() {
-        bg.style.transition = 'transform .1s linear';
-        bg.addEventListener('transitionend', () => bg.style.transition = '', { once: true });
-    }
+document.addEventListener('mouseenter', () => {
+    isMouseLeft = false;
+    applyBackgroundTransition();
+});
+
+function applyBackgroundTransition() {
+    bg.style.transition = 'transform .1s linear';
+    bg.addEventListener('transitionend', () => bg.style.transition = '', { once: true });
 }
 
 const svg =
@@ -134,7 +86,7 @@ function applyNameAnimation() {
 if (!document.getElementById('boot-terminal')) applyNameAnimation();
 
 document.querySelector('.arrow svg').addEventListener('click', () => {
-    smoothScrollTo(innerWidth > 880 ? .25 * viewportHeight + 30 : .25 * viewportHeight + 380);
+    smoothScrollTo(innerWidth > 880 ? .25 * innerHeight + 30 : .25 * innerHeight + 380);
 });
 
 function smoothScrollTo(target) {
@@ -152,13 +104,11 @@ function smoothScrollTo(target) {
     };
 }
 
-if (!isCoarsePointer) {
-    document.querySelectorAll('.overflow').forEach(e => {
-        e.addEventListener('mouseenter', () => {
-            if (e.scrollWidth > e.clientWidth) e.title = e.textContent.trim();
-        });
+document.querySelectorAll('.overflow').forEach(e => {
+    e.addEventListener('mouseenter', () => {
+        if (e.scrollWidth > e.clientWidth) e.title = e.textContent.trim();
     });
-}
+});
 
 async function fetchJson(url, timeoutMs = 8000) {
     const controller = new AbortController();
